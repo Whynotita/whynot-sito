@@ -44,3 +44,5 @@ textarea{min-height:110px;resize:vertical}
 .inst button{margin-left:8px}
 select.fil{width:auto;max-width:100%;margin:0 0 12px}
 
+.lnk{background:none;border:0;padding:0;color:#2457B5;font-weight:700;text-decoration:underline;cursor:pointer;font-size:inherit}
+.alt{font-size:14px;color:var(--soft);margin:8px 0}

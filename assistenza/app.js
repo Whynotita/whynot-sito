@@ -9,6 +9,8 @@ const CATS = {social:"Social",ads:"Pubblicità (ADV)",sito:"Sito web",grafica:"G
 const STATI = {nuovo:"Nuovo",in_carico:"In carico",in_attesa:"In attesa del cliente",chiuso:"Chiuso"};
 const ACCEPT = "image/*,video/mp4,video/quicktime,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv";
 const MAX_MB = 25, MAX_FILES = 5;
+const RECOVERY = /type=recovery/.test(location.hash);
+let LASTMAIL = "";
 const $app = document.getElementById("app");
 
 /* ---------- elementi ---------- */
@@ -84,7 +86,7 @@ function demoApi(){
   const A=[];
   const up=(tid,mid,files)=>{for(const f of files)A.push({id:"a"+(++n),ticket_id:tid,message_id:mid,name:f.name,mime:f.type,size:f.size,url:URL.createObjectURL(f)})};
   return {
-    async session(){return true}, async signIn(){}, async verify(){}, async signOut(){location.reload()}, async quietOut(){}, async me(){return me},
+    async session(){return true}, async signIn(){}, async verify(){}, async signInPw(){}, async signUp(){return {session:false}}, async reset(){}, async setPassword(){}, async userEmail(){return "demo@esempio.it"}, async registerClient(){}, async signOut(){location.reload()}, async quietOut(){}, async me(){return me},
     async listTickets(){return T.filter(t=>staff||t.client_id==="c1").map(x=>({...x}))},
     async createTicket(t,files){const id="t"+(++n);T.unshift({id,client_id:"c1",client_name:"Claudia Ferraro",status:"nuovo",assignee:null,created_at:now(),updated_at:now(),subject:t.subject,body:t.body,category:t.category,urgency:t.urgency});up(id,null,files||[])},
     async thread(id){return M.filter(m=>m.ticket_id===id&&(staff||!m.internal))},
@@ -111,6 +113,12 @@ function supaApi(){
     async session(){ return (await sb.auth.getSession()).data.session },
     async signIn(email){ need(await sb.auth.signInWithOtp({email, options:{shouldCreateUser:false, emailRedirectTo:location.origin+location.pathname}})) },
     async verify(email,token){ need(await sb.auth.verifyOtp({email, token, type:"email"})) },
+    async signInPw(email,password){ need(await sb.auth.signInWithPassword({email, password})) },
+    async signUp(email,password){ const d=need(await sb.auth.signUp({email, password, options:{emailRedirectTo:location.origin+location.pathname}})); return {session:!!d.session} },
+    async reset(email){ need(await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname})) },
+    async setPassword(password){ need(await sb.auth.updateUser({password})) },
+    async userEmail(){ return (await sb.auth.getUser()).data.user.email },
+    async registerClient(d){ need(await sb.rpc("register_client",{p_name:d.name,p_legal:d.legal,p_email:d.email,p_phone:d.phone,p_vat:d.vat,p_sdi:d.sdi})) },
     async signOut(){ await sb.auth.signOut(); location.reload() },
     async quietOut(){ await sb.auth.signOut() },
     async me(){
@@ -120,8 +128,8 @@ function supaApi(){
       return {role:p.role,name:p.display_name||"",client_id:p.client_id,client_name:p.clients&&p.clients.name};
     },
     async listTickets(){
-      const d=need(await sb.from("tickets").select("*,clients(name)").order("updated_at",{ascending:false}));
-      return d.map(t=>({...t,client_name:t.clients&&t.clients.name}));
+      const d=need(await sb.from("tickets").select("*,clients(name,legal_name,contact_email,phone,vat,sdi)").order("updated_at",{ascending:false}));
+      return d.map(t=>({...t,client_name:t.clients&&t.clients.name,client_info:t.clients||null}));
     },
     async createTicket(t,files){
       const me=await this.me();
@@ -156,27 +164,100 @@ function topbar(){
     h("div",{}, h("b",{},STAFF?"Area staff":"Assistenza"), h("br"), h("small",{}, STAFF?"WHY NOT Digital Agency":ME.client_name)),
     h("span",{class:"sp"}), h("button",{class:"btn ghost",onclick:()=>api.signOut()},"Esci"));
 }
-function login(msg){
-  const em=h("input",{type:"email",placeholder:"la tua email",autocomplete:"email",required:true});
+function login(msg, vista){
+  vista = vista || "pw";
+  const em=h("input",{type:"email",placeholder:"la tua email",autocomplete:"email",required:true,value:LASTMAIL});
+  em.addEventListener("input",()=>{LASTMAIL=em.value});
+  const pw=h("input",{type:"password",placeholder:"password",autocomplete:vista==="crea"?"new-password":"current-password",required:true,minlength:vista==="crea"?8:1});
+  const pw2=h("input",{type:"password",placeholder:"ripeti la password",autocomplete:"new-password",required:true,minlength:8});
   const out=h("p",{class:msg?"err":"note"},msg||"");
-  const go=h("button",{class:"btn",type:"submit"},"Inviami il link");
-  const code=h("input",{inputmode:"numeric",autocomplete:"one-time-code",maxlength:8,placeholder:"codice della mail"});
-  const cbtn=h("button",{class:"btn",type:"submit"},"Entra con il codice");
-  const cform=h("form",{class:"hide",style:"margin-top:14px",onsubmit:async e=>{e.preventDefault();cbtn.disabled=true;
-    try{await api.verify(em.value.trim(),code.value.replace(/\s+/g,""));location.reload();}
-    catch(x){out.className="err";out.textContent="Codice non valido o scaduto. Richiedi un nuovo link.";cbtn.disabled=false;}}},
-    h("label",{},"Se sei nell'app installata, scrivi qui il codice che trovi nella mail"), code, h("p",{},cbtn));
+  const say=(t,err)=>{out.className=err?"err":"note";out.textContent=t};
   const inst=installBox();
+  let titolo=STAFF?"Area staff":"Assistenza clienti", sotto="", corpo, extra=[];
+  if (vista==="pw") {
+    sotto = STAFF?"Accesso riservato a chi lavora in WHY NOT.":"Entra con la tua email e la tua password. Resti collegato su questo dispositivo.";
+    const go=h("button",{class:"btn",type:"submit"},"Entra");
+    corpo=h("form",{onsubmit:async e=>{e.preventDefault();go.disabled=true;
+      try{await api.signInPw(em.value.trim(),pw.value);location.reload();}
+      catch(x){say("Email o password non corrette, oppure l'email non è ancora confermata.",true);go.disabled=false;}}}, em, pw, h("p",{},go), out);
+    extra=[ h("p",{class:"alt"}, h("button",{type:"button",class:"lnk",onclick:()=>login("","reset")},"Password dimenticata o primo accesso?")),
+            h("p",{class:"alt"}, h("button",{type:"button",class:"lnk",onclick:()=>login("","link")},"Entra con un link o un codice via email")),
+            STAFF?null:h("p",{class:"alt"},"Non hai ancora un account? ", h("button",{type:"button",class:"lnk",onclick:()=>login("","crea")},"Crea account")) ];
+  } else if (vista==="crea") {
+    sotto="Crea il tuo account con email e password. Subito dopo ti chiediamo i dati della tua attività.";
+    const go=h("button",{class:"btn",type:"submit"},"Crea account");
+    corpo=h("form",{onsubmit:async e=>{e.preventDefault();
+      if(pw.value!==pw2.value){say("Le due password non coincidono.",true);return;}
+      if(pw.value.length<8){say("La password deve avere almeno 8 caratteri.",true);return;}
+      go.disabled=true;
+      try{const r=await api.signUp(em.value.trim(),pw.value); if(r&&r.session){location.reload();return;}
+        say("Ti abbiamo scritto per confermare l'email. Apri la mail, premi il pulsante, poi torna qui ed entra con la password.");}
+      catch(x){say("Non è stato possibile creare l'account. Controlla i dati e riprova.",true);go.disabled=false;}}}, em, pw, pw2, h("p",{},go), out);
+    extra=[ h("p",{class:"alt"},"Hai già un account? ", h("button",{type:"button",class:"lnk",onclick:()=>login("","pw")},"Entra")) ];
+  } else if (vista==="reset") {
+    sotto="Scrivi la tua email: ti mandiamo un link per scegliere la password. Vale anche se è la prima volta che entri.";
+    const go=h("button",{class:"btn",type:"submit"},"Inviami il link");
+    corpo=h("form",{onsubmit:async e=>{e.preventDefault();go.disabled=true;
+      try{await api.reset(em.value.trim());say("Se l'indirizzo è registrato, ti è arrivata una mail per scegliere la password. Controlla anche lo spam.");}
+      catch(x){say("Qualcosa non ha funzionato. Riprova tra poco.",true);}
+      go.disabled=false;}}, em, h("p",{},go), out);
+    extra=[ h("p",{class:"alt"}, h("button",{type:"button",class:"lnk",onclick:()=>login("","pw")},"← Torna all'accesso")) ];
+  } else { // link o codice
+    sotto="Scrivi la tua email: ti mandiamo un link per entrare, senza password.";
+    const code=h("input",{inputmode:"numeric",autocomplete:"one-time-code",maxlength:8,placeholder:"codice della mail"});
+    const cbtn=h("button",{class:"btn",type:"submit"},"Entra con il codice");
+    const cform=h("form",{class:"hide",style:"margin-top:14px",onsubmit:async e=>{e.preventDefault();cbtn.disabled=true;
+      try{await api.verify(em.value.trim(),code.value.replace(/\s+/g,""));location.reload();}
+      catch(x){say("Codice non valido o scaduto. Richiedi un nuovo link.",true);cbtn.disabled=false;}}},
+      h("label",{},"Se sei nell'app installata, scrivi qui il codice che trovi nella mail"), code, h("p",{},cbtn));
+    const go=h("button",{class:"btn",type:"submit"},"Inviami il link");
+    corpo=h("div",{}, h("form",{onsubmit:async e=>{e.preventDefault();go.disabled=true;
+      try{await api.signIn(em.value.trim());say("Se l'indirizzo è registrato, ti è arrivata una mail con il link e con un codice. Controlla anche lo spam.");cform.classList.remove("hide");code.focus();}
+      catch(x){say("Qualcosa non ha funzionato. Riprova tra poco.",true);}
+      go.disabled=false;}}, em, h("p",{},go), out), cform);
+    extra=[ h("p",{class:"alt"}, h("button",{type:"button",class:"lnk",onclick:()=>login("","pw")},"← Torna all'accesso con password")) ];
+  }
   $app.replaceChildren(h("main",{}, h("div",{class:"login"}, h("img",{src:BASE+"logo-nero.png",alt:"WHY NOT"}),
-    h("h1",{},STAFF?"Area staff":"Assistenza clienti"),
-    h("p",{class:"sub"},STAFF?"Accesso riservato a chi lavora in WHY NOT. Scrivi la tua email: ti mandiamo un link per entrare.":"Scrivi la tua email: ti mandiamo un link per entrare, senza password."),
-    h("form",{onsubmit:async e=>{e.preventDefault();go.disabled=true;
-      try{await api.signIn(em.value.trim());out.className="note";out.textContent="Se l'indirizzo è registrato, ti è arrivata una mail con il link e con un codice. Controlla anche lo spam.";cform.classList.remove("hide");code.focus();}
-      catch(x){out.className="err";out.textContent="Qualcosa non ha funzionato. Riprova tra poco.";}
-      go.disabled=false;}}, em, h("p",{},go), out),
-    cform,
-    inst,
+    h("h1",{},titolo), h("p",{class:"sub"},sotto), corpo, extra, inst,
     h("p",{class:"note",style:"font-size:13px;margin-top:18px"},"Usiamo la tua email e i contenuti che ci invii solo per gestire le tue richieste. ", h("a",{href:BASE+"privacy.html",target:"_blank",rel:"noopener"},"Informativa privacy")))));
+}
+/* nuova password (dopo il link "password dimenticata") */
+function nuovaPassword(){
+  const pw=h("input",{type:"password",placeholder:"nuova password (almeno 8 caratteri)",autocomplete:"new-password",required:true,minlength:8});
+  const pw2=h("input",{type:"password",placeholder:"ripeti la password",autocomplete:"new-password",required:true,minlength:8});
+  const out=h("p",{class:"note"}), go=h("button",{class:"btn",type:"submit"},"Salva la password");
+  $app.replaceChildren(h("main",{}, h("div",{class:"login"}, h("img",{src:BASE+"logo-nero.png",alt:"WHY NOT"}),
+    h("h1",{},"Scegli la tua password"), h("p",{class:"sub"},"Almeno 8 caratteri. Da ora entri con email e password."),
+    h("form",{onsubmit:async e=>{e.preventDefault();
+      if(pw.value!==pw2.value){out.className="err";out.textContent="Le due password non coincidono.";return;}
+      go.disabled=true;
+      try{await api.setPassword(pw.value);history.replaceState(null,"",location.pathname);location.reload();}
+      catch(x){out.className="err";out.textContent="Non è stato possibile salvarla. Controlla che abbia almeno 8 caratteri e riprova.";go.disabled=false;}}}, pw, pw2, h("p",{},go), out))));
+}
+/* prima volta di un cliente: i dati dell'attività */
+async function registra(){
+  const mail=await api.userEmail();
+  const f=(ph,opt)=>h("input",Object.assign({placeholder:ph,required:true},opt||{}));
+  const nome=f("Es. Hotel Bellavista",{maxlength:120,autocomplete:"organization"});
+  const rag=f("Es. Bellavista S.r.l.",{maxlength:160});
+  const email=f("email dell'attività",{type:"email",value:mail,maxlength:160,autocomplete:"email"});
+  const tel=f("Es. 055 1234567",{type:"tel",maxlength:25,autocomplete:"tel"});
+  const iva=f("11 cifre",{inputmode:"numeric",maxlength:14});
+  const sdi=f("7 caratteri o 0000000",{maxlength:10,style:"text-transform:uppercase"});
+  const out=h("p",{class:"err"}), go=h("button",{class:"btn",type:"submit"},"Salva e continua");
+  $app.replaceChildren(topbarMin(), h("main",{}, h("h1",{},"Registra la tua attività"),
+    h("p",{class:"sub"},"Ci servono questi dati una volta sola, per gestire richieste e fatturazione."),
+    h("form",{class:"card",onsubmit:async e=>{e.preventDefault();out.textContent="";go.disabled=true;
+      try{await api.registerClient({name:nome.value,legal:rag.value,email:email.value,phone:tel.value,vat:iva.value,sdi:sdi.value});location.reload();}
+      catch(x){out.textContent=(x.message||"Non è stato possibile salvare.").replace(/^.*?:\s*/,"");go.disabled=false;}}},
+      h("label",{},"Nome dell'azienda"),nome, h("label",{},"Ragione sociale"),rag, h("label",{},"Email"),email,
+      h("label",{},"Telefono"),tel, h("label",{},"Partita IVA"),iva, h("label",{},"Codice SDI"),sdi,
+      h("p",{class:"note"},"Usiamo questi dati solo per gestire il rapporto con te. ", h("a",{href:BASE+"privacy.html",target:"_blank",rel:"noopener"},"Informativa privacy")),
+      h("p",{},go), out)));
+}
+function topbarMin(){
+  return h("header",{}, h("img",{src:BASE+"logo-nero.png",alt:"WHY NOT"}), h("div",{}, h("b",{},"Assistenza"), h("br"), h("small",{},"Nuovo account")),
+    h("span",{class:"sp"}), h("button",{class:"btn ghost",onclick:()=>api.signOut()},"Esci"));
 }
 async function home(){
   LISTA = await api.listTickets();
@@ -233,6 +314,9 @@ async function apri(id){
     h("div",{class:"row"}, h("span",{class:"chip "+t.status},STATI[t.status]), t.urgency==="urgente"?h("span",{class:"chip urg"},"Urgente"):null),
     h("h1",{},t.subject),
     h("p",{class:"note"}, (STAFF?t.client_name+" · ":"")+CATS[t.category]+" · aperto il "+fmt(t.created_at)+(t.assignee?" · in carico a "+t.assignee:"")),
+    STAFF&&t.client_info&&(t.client_info.vat||t.client_info.phone)?h("div",{class:"card note"}, h("b",{},"Dati del cliente"), h("br"),
+      (t.client_info.legal_name||t.client_info.name)+" · P.IVA "+(t.client_info.vat||"—")+" · SDI "+(t.client_info.sdi||"—"), h("br"),
+      (t.client_info.contact_email||"")+" · "+(t.client_info.phone||"")):null,
     STAFF?h("div",{class:"card"}, h("div",{class:"row"},
       t.status==="nuovo"?h("button",{class:"btn",onclick:async()=>{await api.updateTicket(id,{status:"in_carico",assignee:ME.name||"Staff"});apri(id)}},"Prendo in carico"):null,
       h("span",{class:"sp"}), h("label",{style:"margin:0"},"Stato"), st)):null,
@@ -250,8 +334,12 @@ async function apri(id){
   if(DEMO) document.getElementById("demo").classList.remove("hide");
   try{
     if(!(await api.session())) return login();
+    if (RECOVERY) return nuovaPassword();
     ME=await api.me();
-    if(!ME) { await api.quietOut(); return login("Questo indirizzo non è ancora abilitato. Scrivici e lo attiviamo."); }
+    if(!ME) {
+      if (!STAFF) return registra();
+      await api.quietOut(); return login("Questo indirizzo non è abilitato come staff.");
+    }
     if (STAFF && ME.role!=="staff") { await api.quietOut(); return login("Questo accesso è riservato allo staff WHY NOT. I clienti entrano da whynotdigitalagency.com/assistenza."); }
     if (!STAFF && ME.role==="staff") { await api.quietOut(); return login("Sei dello staff: usa l'accesso staff di WHY NOT."); }
     await home();
