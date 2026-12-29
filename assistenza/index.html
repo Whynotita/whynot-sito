@@ -3,213 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#16181D">
 <title>Assistenza · WHY NOT Digital Agency</title>
-<style>
-@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap");
-:root{--y:#F5B517;--ink:#16181D;--soft:#4A4E58;--mute:#8A8A84;--line:#ECEBE6;--bg:#FAFAF8;--card:#fff;--acc:#FF5A36;--gr:#2BA36B;--bl:#3B7BE8}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,-apple-system,system-ui,sans-serif}
-header{background:var(--ink);color:#fff;display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;position:sticky;top:0;z-index:5}
-header img{height:46px;width:auto;object-fit:contain;filter:invert(1);flex:none}header b{font-weight:800}header .sp{flex:1}
-header small{opacity:.75;font-size:13px}
-button,select,input,textarea{font:inherit}
-.btn{background:var(--y);color:var(--ink);border:0;border-radius:10px;padding:10px 16px;font-weight:800;cursor:pointer}
-.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
-header .btn.ghost{border-color:#ffffff40;color:#fff}
-.btn:disabled{opacity:.5;cursor:default}
-main{max-width:760px;margin:0 auto;padding:16px}
-h1{font-size:26px;line-height:1.15;margin:8px 0 4px}h2{font-size:18px;margin:0 0 8px}
-.sub{color:var(--soft);margin:0 0 16px;font-size:15px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 10px}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{flex:1}
-label{display:block;font-weight:700;font-size:14px;margin:12px 0 4px}
-input,select,textarea{width:100%;border:1px solid #D9D8D2;border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink)}
-textarea{min-height:110px;resize:vertical}
-.chip{display:inline-block;font-size:12px;font-weight:800;border-radius:999px;padding:2px 10px;background:#F2F2F0;color:var(--soft)}
-.chip.nuovo{background:#FFE4DD;color:#B23A1E}.chip.in_carico{background:#E5EEFD;color:#2457B5}
-.chip.in_attesa{background:#FDECC0;color:#8A6200}.chip.chiuso{background:#DDF3E8;color:#1D7A4F}.chip.urg{background:var(--acc);color:#fff}
-.tk{cursor:pointer}.tk:hover{border-color:var(--y)}
-.tk .t{font-weight:800}.tk .m{color:var(--mute);font-size:13px}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
-.tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer}
-.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-.msg{border-radius:12px;padding:10px 12px;margin:8px 0;max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere}
-.msg.client{background:#fff;border:1px solid var(--line)}.msg.staff{background:#FDECC0;margin-left:auto}
-.msg.internal{background:#EEE;border:1px dashed #AAA;margin-left:auto}
-.msg small{display:block;color:var(--mute);font-size:12px;margin-bottom:2px}
-.note{font-size:14px;color:var(--soft)}.err{color:#B23A1E;font-weight:700}
-.demo{background:var(--acc);color:#fff;text-align:center;font-weight:800;font-size:13px;padding:4px}
-.hide{display:none!important}
-.login{max-width:420px;margin:12vh auto 0;text-align:center}.login img{display:block;height:170px;width:auto;margin:0 auto 14px;object-fit:contain}
-</style>
+<link rel="manifest" href="/assistenza/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/assistenza/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Assistenza">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="stylesheet" href="/assistenza/style.css">
 </head>
 <body>
 <div id="demo" class="demo hide">MODALITÀ DEMO: dati finti, non si salva nulla</div>
 <div id="app"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js"></script>
-<script>
-"use strict";
-const CFG = window.ASSISTENZA_CONFIG || {};
-const DEMO = !(CFG.url && CFG.anonKey);
-const CATS = {social:"Social",ads:"Pubblicità (ADV)",sito:"Sito web",grafica:"Grafica",video:"Video",altro:"Altro"};
-const STATI = {nuovo:"Nuovo",in_carico:"In carico",in_attesa:"In attesa del cliente",chiuso:"Chiuso"};
-const $app = document.getElementById("app");
-
-/* ---------- elementi ---------- */
-function h(tag, attrs, ...kids){
-  const e = document.createElement(tag);
-  for (const [k,v] of Object.entries(attrs||{})) {
-    if (k==="class") e.className=v; else if (k.startsWith("on")) e.addEventListener(k.slice(2),v);
-    else if (v!==false && v!=null) e.setAttribute(k,v===true?"":v);
-  }
-  for (const c of kids.flat()) if (c!=null && c!==false) e.append(c.nodeType?c:document.createTextNode(c));
-  return e;
-}
-const fmt = d => new Date(d).toLocaleString("it-IT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
-
-/* ---------- dati: demo ---------- */
-function demoApi(){
-  const staff = new URLSearchParams(location.search).get("ruolo")==="staff";
-  const me = staff ? {role:"staff",name:"Matteo",client_id:null,client_name:null}
-                   : {role:"client",name:"Claudia",client_id:"c1",client_name:"Claudia Ferraro"};
-  let n=10; const now=()=>new Date().toISOString();
-  const T=[
-    {id:"t1",client_id:"c1",client_name:"Claudia Ferraro",subject:"Cambiare la foto di copertina",body:"Possiamo mettere la foto nuova di dicembre?",category:"social",urgency:"normale",status:"in_carico",assignee:"Matteo",created_at:now(),updated_at:now()},
-    {id:"t2",client_id:"c2",client_name:"Tenuta Matteraia",subject:"Il sito non carica le foto",body:"Da ieri sera le foto della home sono vuote.",category:"sito",urgency:"urgente",status:"nuovo",assignee:null,created_at:now(),updated_at:now()}];
-  const M=[{id:"m1",ticket_id:"t1",author_role:"client",body:"Possiamo mettere la foto nuova di dicembre?",internal:false,created_at:now()},
-           {id:"m2",ticket_id:"t1",author_role:"staff",body:"Certo, la prepariamo oggi.",internal:false,created_at:now()},
-           {id:"m3",ticket_id:"t1",author_role:"staff",body:"Nota per noi: chiedere a Sara il file.",internal:true,created_at:now()}];
-  return {
-    async session(){return true}, async signIn(){}, async signOut(){location.search=""}, async me(){return me},
-    async listTickets(){return T.filter(t=>staff||t.client_id==="c1").map(x=>({...x}))},
-    async createTicket(t){T.unshift({id:"t"+(++n),client_id:"c1",client_name:"Claudia Ferraro",status:"nuovo",assignee:null,created_at:now(),updated_at:now(),...t})},
-    async thread(id){return M.filter(m=>m.ticket_id===id&&(staff||!m.internal))},
-    async addMessage(id,body,internal){M.push({id:"m"+(++n),ticket_id:id,author_role:staff?"staff":"client",body,internal:!!internal,created_at:now()})},
-    async updateTicket(id,p){Object.assign(T.find(t=>t.id===id),p,{updated_at:now()})},
-    watch(cb){return setInterval(cb,15000)}
-  };
-}
-
-/* ---------- dati: Supabase ---------- */
-function supaApi(){
-  const sb = supabase.createClient(CFG.url, CFG.anonKey);
-  const need = r => { if (r.error) throw new Error(r.error.message); return r.data; };
-  return {
-    async session(){ return (await sb.auth.getSession()).data.session },
-    async signIn(email){ need(await sb.auth.signInWithOtp({email, options:{shouldCreateUser:false, emailRedirectTo:location.origin+location.pathname}})) },
-    async signOut(){ await sb.auth.signOut(); location.reload() },
-    async me(){
-      const uid=(await sb.auth.getUser()).data.user.id;
-      const p=need(await sb.from("profiles").select("role,client_id,display_name,clients(name)").eq("user_id",uid).maybeSingle());
-      if(!p) return null;
-      return {role:p.role,name:p.display_name||"",client_id:p.client_id,client_name:p.clients&&p.clients.name};
-    },
-    async listTickets(){
-      const d=need(await sb.from("tickets").select("*,clients(name)").order("updated_at",{ascending:false}));
-      return d.map(t=>({...t,client_name:t.clients&&t.clients.name}));
-    },
-    async createTicket(t){
-      const me=await this.me();
-      need(await sb.from("tickets").insert({client_id:me.client_id,subject:t.subject,body:t.body,category:t.category,urgency:t.urgency}));
-    },
-    async thread(id){ return need(await sb.from("messages").select("*").eq("ticket_id",id).order("created_at")) },
-    async addMessage(id,body,internal){
-      const me=await this.me();
-      need(await sb.from("messages").insert({ticket_id:id,body,author_role:me.role,internal:me.role==="staff"&&!!internal}));
-    },
-    async updateTicket(id,p){ need(await sb.from("tickets").update(p).eq("id",id)) },
-    watch(cb){ const ch=sb.channel("ass").on("postgres_changes",{event:"*",schema:"public"},cb).subscribe(); return {ch} }
-  };
-}
-
-const api = DEMO ? demoApi() : supaApi();
-let ME=null, FILTRO="attivi", APERTO=null, LISTA=[];
-
-/* ---------- schermate ---------- */
-function topbar(){
-  return h("header",{}, h("img",{src:"logo-nero.png",alt:"WHY NOT"}),
-    h("div",{}, h("b",{},"Assistenza"), h("br"), h("small",{}, ME.role==="staff"?"Staff WHY NOT":ME.client_name)),
-    h("span",{class:"sp"}), h("button",{class:"btn ghost",onclick:()=>api.signOut()},"Esci"));
-}
-function login(msg){
-  const em=h("input",{type:"email",placeholder:"la tua email",autocomplete:"email",required:true});
-  const out=h("p",{class:"note"},msg||"");
-  const go=h("button",{class:"btn",type:"submit"},"Inviami il link");
-  $app.replaceChildren(h("main",{}, h("div",{class:"login"}, h("img",{src:"logo-nero.png",alt:"WHY NOT"}),
-    h("h1",{},"Assistenza clienti"),
-    h("p",{class:"sub"},"Scrivi la tua email: ti mandiamo un link per entrare, senza password."),
-    h("form",{onsubmit:async e=>{e.preventDefault();go.disabled=true;
-      try{await api.signIn(em.value.trim());out.className="note";out.textContent="Se l'indirizzo è registrato, ti è arrivato il link. Controlla la posta (anche lo spam).";}
-      catch(x){out.className="err";out.textContent="Qualcosa non ha funzionato. Riprova tra poco.";}
-      go.disabled=false;}}, em, h("p",{},go), out),
-    h("p",{class:"note",style:"font-size:13px;margin-top:18px"},"Usiamo la tua email solo per farti entrare nell'area clienti. ", h("a",{href:"https://www.whynotdigitalagency.com/#privacy",target:"_blank",rel:"noopener"},"Informativa privacy")))));
-}
-async function home(){
-  LISTA = await api.listTickets();
-  const staff=ME.role==="staff";
-  const ok=t=>FILTRO==="tutti"||(FILTRO==="attivi"?t.status!=="chiuso":t.status===FILTRO);
-  const filtri=staff?[["attivi","Da seguire"],["nuovo","Nuovi"],["in_carico","In carico"],["in_attesa","In attesa"],["chiuso","Chiusi"],["tutti","Tutti"]]
-                    :[["attivi","Aperti"],["chiuso","Chiusi"],["tutti","Tutti"]];
-  const nuovi=LISTA.filter(t=>t.status==="nuovo").length;
-  $app.replaceChildren(topbar(), h("main",{},
-    h("h1",{}, staff?"Ticket dei clienti":"Le tue richieste"),
-    h("p",{class:"sub"}, staff?`${nuovi} da prendere in carico`:"Scrivici cosa ti serve: ti rispondiamo qui."),
-    staff?null:h("p",{}, h("button",{class:"btn",onclick:nuovo},"+ Nuova richiesta")),
-    h("div",{class:"tabs"}, filtri.map(([k,l])=>h("button",{class:FILTRO===k?"on":"",onclick:()=>{FILTRO=k;home()}},l))),
-    LISTA.filter(ok).map(t=>h("div",{class:"card tk",onclick:()=>apri(t.id)},
-      h("div",{class:"row"}, h("span",{class:"chip "+t.status},STATI[t.status]), t.urgency==="urgente"?h("span",{class:"chip urg"},"Urgente"):null,
-        h("span",{class:"sp"}), h("span",{class:"m"},fmt(t.updated_at))),
-      h("div",{class:"t"},t.subject),
-      h("div",{class:"m"}, (staff?t.client_name+" · ":"")+CATS[t.category]+(t.assignee?" · in carico a "+t.assignee:"")))),
-    LISTA.filter(ok).length?null:h("p",{class:"note"},"Niente qui.")));
-}
-function nuovo(){
-  const s=h("input",{required:true,maxlength:140,placeholder:"Es. Cambiare la foto di copertina"});
-  const c=h("select",{}, Object.entries(CATS).map(([k,v])=>h("option",{value:k},v)));
-  const b=h("textarea",{required:true,maxlength:4000,placeholder:"Spiegaci cosa serve, anche con i dettagli."});
-  const u=h("select",{}, h("option",{value:"normale"},"Normale"), h("option",{value:"urgente"},"Urgente: blocca il mio lavoro"));
-  const err=h("p",{class:"err"}), go=h("button",{class:"btn",type:"submit"},"Invia la richiesta");
-  $app.replaceChildren(topbar(), h("main",{}, h("h1",{},"Nuova richiesta"),
-    h("form",{class:"card",onsubmit:async e=>{e.preventDefault();go.disabled=true;
-      try{await api.createTicket({subject:s.value.trim(),body:b.value.trim(),category:c.value,urgency:u.value});FILTRO="attivi";home();}
-      catch(x){err.textContent="Non è partita. Riprova.";go.disabled=false;}}},
-      h("label",{},"Titolo"),s,h("label",{},"Di cosa si tratta"),c,h("label",{},"Cosa ti serve"),b,h("label",{},"Urgenza"),u,
-      h("p",{},go," ",h("button",{class:"btn ghost",type:"button",onclick:home},"Annulla")),err)));
-}
-async function apri(id){
-  APERTO=id; const t=LISTA.find(x=>x.id===id)||(await api.listTickets()).find(x=>x.id===id);
-  const staff=ME.role==="staff"; const msgs=await api.thread(id);
-  const tx=h("textarea",{maxlength:4000,placeholder:"Scrivi un messaggio"}); const int=h("input",{type:"checkbox"});
-  const send=h("button",{class:"btn",onclick:async()=>{const v=tx.value.trim();if(!v)return;send.disabled=true;await api.addMessage(id,v,int.checked);apri(id)}},"Invia");
-  const st=h("select",{onchange:async()=>{await api.updateTicket(id,{status:st.value});apri(id)}}, Object.entries(STATI).map(([k,v])=>h("option",{value:k,selected:t.status===k},v)));
-  $app.replaceChildren(topbar(), h("main",{},
-    h("p",{}, h("button",{class:"btn ghost",onclick:()=>{APERTO=null;home()}},"← Indietro")),
-    h("div",{class:"row"}, h("span",{class:"chip "+t.status},STATI[t.status]), t.urgency==="urgente"?h("span",{class:"chip urg"},"Urgente"):null),
-    h("h1",{},t.subject),
-    h("p",{class:"note"}, (staff?t.client_name+" · ":"")+CATS[t.category]+" · aperto il "+fmt(t.created_at)+(t.assignee?" · in carico a "+t.assignee:"")),
-    staff?h("div",{class:"card"}, h("div",{class:"row"},
-      t.status==="nuovo"?h("button",{class:"btn",onclick:async()=>{await api.updateTicket(id,{status:"in_carico",assignee:ME.name||"Staff"});apri(id)}},"Prendo in carico"):null,
-      h("span",{class:"sp"}), h("label",{style:"margin:0"},"Stato"), st)):null,
-    h("div",{}, h("div",{class:"msg client"}, h("small",{},"Richiesta iniziale"), t.body),
-      msgs.filter(m=>m.body!==t.body||m.author_role!=="client").map(m=>h("div",{class:"msg "+(m.internal?"internal":m.author_role)},
-        h("small",{},(m.internal?"Nota interna · ":m.author_role==="staff"?"WHY NOT · ":"Tu · ")+fmt(m.created_at)), m.body))),
-    t.status==="chiuso"&&!staff?h("p",{class:"note"},"Richiesta chiusa. Per un nuovo tema apri una nuova richiesta."):
-    h("div",{class:"card"}, tx, staff?h("label",{},int," Nota interna (il cliente non la vede)"):null, h("p",{},send))));
-}
-
-/* ---------- avvio ---------- */
-(async()=>{
-  if(DEMO) document.getElementById("demo").classList.remove("hide");
-  try{
-    if(!(await api.session())) return login();
-    ME=await api.me();
-    if(!ME) return login("Questo indirizzo non è ancora abilitato. Scrivici e lo attiviamo.");
-    await home();
-    api.watch(()=>{ if(!APERTO && document.activeElement.tagName!=="TEXTAREA") home(); });
-  }catch(e){ login("Non riesco a collegarmi. Riprova tra poco."); }
-})();
-</script>
+<script src="/assistenza/vendor/supabase.js"></script>
+<script src="/assistenza/config.js"></script>
+<script>window.APP_MODE="client";window.APP_BASE="/assistenza/";window.APP_SW="/assistenza/sw.js";</script>
+<script src="/assistenza/app.js"></script>
 </body>
 </html>
