@@ -46,3 +46,10 @@ select.fil{width:auto;max-width:100%;margin:0 0 12px}
 
 .lnk{background:none;border:0;padding:0;color:#2457B5;font-weight:700;text-decoration:underline;cursor:pointer;font-size:inherit}
 .alt{font-size:14px;color:var(--soft);margin:8px 0}
+/* App staff: colori diversi da quella dei clienti (blu al posto del giallo) */
+.is-staff{--y:#2457B5}
+.is-staff header{background:#14264F}
+.is-staff .btn:not(.ghost){color:#fff}
+.is-staff .tk:hover{border-color:#2457B5}
+.is-staff .msg.staff{background:#E5EEFD}
+.is-staff .tabs button.on{background:#14264F;border-color:#14264F}
