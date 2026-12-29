@@ -9,6 +9,8 @@ const CATS = {social:"Social",ads:"Pubblicità (ADV)",sito:"Sito web",grafica:"G
 const STATI = {nuovo:"Nuovo",in_carico:"In carico",in_attesa:"In attesa del cliente",chiuso:"Chiuso"};
 const ACCEPT = "image/*,video/mp4,video/quicktime,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv";
 const MAX_MB = 25, MAX_FILES = 5;
+const STAFF_DOMAIN = "@whynotdigitalagency.com";
+const isStaffMail = m => (m||"").trim().toLowerCase().endsWith(STAFF_DOMAIN) && (m.match(/@/g)||[]).length===1;
 const RECOVERY = /type=recovery/.test(location.hash);
 let LASTMAIL = "";
 const $app = document.getElementById("app");
@@ -86,7 +88,7 @@ function demoApi(){
   const A=[];
   const up=(tid,mid,files)=>{for(const f of files)A.push({id:"a"+(++n),ticket_id:tid,message_id:mid,name:f.name,mime:f.type,size:f.size,url:URL.createObjectURL(f)})};
   return {
-    async session(){return true}, async signIn(){}, async verify(){}, async signInPw(){}, async signUp(){return {session:false}}, async reset(){}, async setPassword(){}, async userEmail(){return "demo@esempio.it"}, async registerClient(){}, async signOut(){location.reload()}, async quietOut(){}, async me(){return me},
+    async session(){return true}, async signIn(){}, async verify(){}, async signInPw(){}, async signUp(){return {session:false}}, async reset(){}, async setPassword(){}, async userEmail(){return "demo@esempio.it"}, async registerClient(){}, async claimStaff(){}, async signOut(){location.reload()}, async quietOut(){}, async me(){return me},
     async listTickets(){return T.filter(t=>staff||t.client_id==="c1").map(x=>({...x}))},
     async createTicket(t,files){const id="t"+(++n);T.unshift({id,client_id:"c1",client_name:"Claudia Ferraro",status:"nuovo",assignee:null,created_at:now(),updated_at:now(),subject:t.subject,body:t.body,category:t.category,urgency:t.urgency});up(id,null,files||[])},
     async thread(id){return M.filter(m=>m.ticket_id===id&&(staff||!m.internal))},
@@ -118,6 +120,7 @@ function supaApi(){
     async reset(email){ need(await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname})) },
     async setPassword(password){ need(await sb.auth.updateUser({password})) },
     async userEmail(){ return (await sb.auth.getUser()).data.user.email },
+    async claimStaff(){ need(await sb.rpc("claim_staff")) },
     async registerClient(d){ need(await sb.rpc("register_client",{p_name:d.name,p_legal:d.legal,p_email:d.email,p_phone:d.phone,p_vat:d.vat,p_sdi:d.sdi})) },
     async signOut(){ await sb.auth.signOut(); location.reload() },
     async quietOut(){ await sb.auth.signOut() },
@@ -182,11 +185,12 @@ function login(msg, vista){
       catch(x){say("Email o password non corrette, oppure l'email non è ancora confermata.",true);go.disabled=false;}}}, em, pw, h("p",{},go), out);
     extra=[ h("p",{class:"alt"}, h("button",{type:"button",class:"lnk",onclick:()=>login("","reset")},"Password dimenticata o primo accesso?")),
             h("p",{class:"alt"}, h("button",{type:"button",class:"lnk",onclick:()=>login("","link")},"Entra con un link o un codice via email")),
-            STAFF?null:h("p",{class:"alt"},"Non hai ancora un account? ", h("button",{type:"button",class:"lnk",onclick:()=>login("","crea")},"Crea account")) ];
+            h("p",{class:"alt"},STAFF?"Sei dello staff e non hai ancora un account? ":"Non hai ancora un account? ", h("button",{type:"button",class:"lnk",onclick:()=>login("","crea")},"Crea account")) ];
   } else if (vista==="crea") {
-    sotto="Crea il tuo account con email e password. Subito dopo ti chiediamo i dati della tua attività.";
+    sotto=STAFF?"Crea il tuo account con la tua email WHY NOT e una password. Dopo aver confermato l'email entri automaticamente e resti collegato.":"Crea il tuo account con email e password. Subito dopo ti chiediamo i dati della tua attività.";
     const go=h("button",{class:"btn",type:"submit"},"Crea account");
     corpo=h("form",{onsubmit:async e=>{e.preventDefault();
+      if(STAFF && !isStaffMail(em.value)){say("Per lo staff serve un indirizzo "+STAFF_DOMAIN+".",true);return;}
       if(pw.value!==pw2.value){say("Le due password non coincidono.",true);return;}
       if(pw.value.length<8){say("La password deve avere almeno 8 caratteri.",true);return;}
       go.disabled=true;
@@ -338,6 +342,11 @@ async function apri(id){
     ME=await api.me();
     if(!ME) {
       if (!STAFF) return registra();
+      let mail=""; try{ mail=await api.userEmail(); }catch(e){}
+      if (isStaffMail(mail)) {
+        try { await api.claimStaff(); location.reload(); return; }
+        catch(e){ await api.quietOut(); return login("Conferma prima l'email dal link che ti abbiamo mandato, poi entra di nuovo."); }
+      }
       await api.quietOut(); return login("Questo indirizzo non è abilitato come staff.");
     }
     if (STAFF && ME.role!=="staff") { await api.quietOut(); return login("Questo accesso è riservato allo staff WHY NOT. I clienti entrano da whynotdigitalagency.com/assistenza."); }
