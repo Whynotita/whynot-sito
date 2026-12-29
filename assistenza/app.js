@@ -66,6 +66,7 @@ function installBox(){
   const t = setInterval(()=>{ if(invito){b.classList.remove("hide");clearInterval(t)} },500); setTimeout(()=>clearInterval(t),8000);
   return b;
 }
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 if ("serviceWorker" in navigator && window.APP_SW) navigator.serviceWorker.register(window.APP_SW).catch(()=>{});
 
 /* ---------- dati: demo ---------- */
@@ -83,7 +84,7 @@ function demoApi(){
   const A=[];
   const up=(tid,mid,files)=>{for(const f of files)A.push({id:"a"+(++n),ticket_id:tid,message_id:mid,name:f.name,mime:f.type,size:f.size,url:URL.createObjectURL(f)})};
   return {
-    async session(){return true}, async signIn(){}, async signOut(){location.reload()}, async quietOut(){}, async me(){return me},
+    async session(){return true}, async signIn(){}, async verify(){}, async signOut(){location.reload()}, async quietOut(){}, async me(){return me},
     async listTickets(){return T.filter(t=>staff||t.client_id==="c1").map(x=>({...x}))},
     async createTicket(t,files){const id="t"+(++n);T.unshift({id,client_id:"c1",client_name:"Claudia Ferraro",status:"nuovo",assignee:null,created_at:now(),updated_at:now(),subject:t.subject,body:t.body,category:t.category,urgency:t.urgency});up(id,null,files||[])},
     async thread(id){return M.filter(m=>m.ticket_id===id&&(staff||!m.internal))},
@@ -109,6 +110,7 @@ function supaApi(){
   return {
     async session(){ return (await sb.auth.getSession()).data.session },
     async signIn(email){ need(await sb.auth.signInWithOtp({email, options:{shouldCreateUser:false, emailRedirectTo:location.origin+location.pathname}})) },
+    async verify(email,token){ need(await sb.auth.verifyOtp({email, token, type:"email"})) },
     async signOut(){ await sb.auth.signOut(); location.reload() },
     async quietOut(){ await sb.auth.signOut() },
     async me(){
@@ -158,14 +160,21 @@ function login(msg){
   const em=h("input",{type:"email",placeholder:"la tua email",autocomplete:"email",required:true});
   const out=h("p",{class:msg?"err":"note"},msg||"");
   const go=h("button",{class:"btn",type:"submit"},"Inviami il link");
+  const code=h("input",{inputmode:"numeric",autocomplete:"one-time-code",maxlength:8,placeholder:"codice della mail"});
+  const cbtn=h("button",{class:"btn",type:"submit"},"Entra con il codice");
+  const cform=h("form",{class:"hide",style:"margin-top:14px",onsubmit:async e=>{e.preventDefault();cbtn.disabled=true;
+    try{await api.verify(em.value.trim(),code.value.replace(/\s+/g,""));location.reload();}
+    catch(x){out.className="err";out.textContent="Codice non valido o scaduto. Richiedi un nuovo link.";cbtn.disabled=false;}}},
+    h("label",{},"Se sei nell'app installata, scrivi qui il codice che trovi nella mail"), code, h("p",{},cbtn));
   const inst=installBox();
   $app.replaceChildren(h("main",{}, h("div",{class:"login"}, h("img",{src:BASE+"logo-nero.png",alt:"WHY NOT"}),
     h("h1",{},STAFF?"Area staff":"Assistenza clienti"),
     h("p",{class:"sub"},STAFF?"Accesso riservato a chi lavora in WHY NOT. Scrivi la tua email: ti mandiamo un link per entrare.":"Scrivi la tua email: ti mandiamo un link per entrare, senza password."),
     h("form",{onsubmit:async e=>{e.preventDefault();go.disabled=true;
-      try{await api.signIn(em.value.trim());out.className="note";out.textContent="Se l'indirizzo è registrato, ti è arrivato il link. Controlla la posta (anche lo spam).";}
+      try{await api.signIn(em.value.trim());out.className="note";out.textContent="Se l'indirizzo è registrato, ti è arrivata una mail con il link e con un codice. Controlla anche lo spam.";cform.classList.remove("hide");code.focus();}
       catch(x){out.className="err";out.textContent="Qualcosa non ha funzionato. Riprova tra poco.";}
       go.disabled=false;}}, em, h("p",{},go), out),
+    cform,
     inst,
     h("p",{class:"note",style:"font-size:13px;margin-top:18px"},"Usiamo la tua email e i contenuti che ci invii solo per gestire le tue richieste. ", h("a",{href:BASE+"privacy.html",target:"_blank",rel:"noopener"},"Informativa privacy")))));
 }
